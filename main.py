@@ -5,7 +5,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
-from recipecli import analyze_recipe, build_pipeline, get_statistics
+from recipecli import Recipe, CookingPipeline
+from recipecli.factories import create_slicer, create_marinator, create_heater
 
 
 def parse_args():
@@ -22,6 +23,21 @@ def parse_args():
     return parser.parse_args()
 
 
+def build_pipeline(thickness, sauce, temperature, verbose):
+    ops = []
+    if thickness is not None:
+        ops.append(create_slicer(thickness))
+    if sauce is not None:
+        ops.append(create_marinator(sauce))
+    if temperature is not None:
+        ops.append(create_heater(temperature))
+    return CookingPipeline(ops)
+
+
+def get_statistics(data):
+    return f"Всего: {len(data)}, Уникальных: {len(set(data))}"
+
+
 def main():
     args = parse_args()
 
@@ -34,25 +50,36 @@ def main():
     )
 
     try:
-        # 1. Читаем ингредиенты из файла
         with open(args.input, "r", encoding="utf-8") as f:
             items = [line.strip() for line in f if line.strip()]
 
         if not items:
             raise ValueError("Входной файл пуст")
 
-        # 2. Выполняем выбранный режим (ваши функции из ЛР 8)
         if args.mode == "process":
             pipeline = build_pipeline(args.thickness, args.sauce, args.temperature, args.verbose)
-            result_lines = pipeline(items)
+            result_lines = pipeline.process(items)
+
         elif args.mode == "analyze":
-            pipeline = build_pipeline(args.thickness, args.sauce, args.temperature, args.verbose)
-            processed = pipeline(items)
-            result_lines = [analyze_recipe(processed)]
+            recipe = Recipe(items)
+            ops = []
+            if args.thickness is not None:
+                ops.append(create_slicer(args.thickness))
+            if args.sauce is not None:
+                ops.append(create_marinator(args.sauce))
+            if args.temperature is not None:
+                ops.append(create_heater(args.temperature))
+            for op in ops:
+                recipe(op)
+            result_lines = [
+                str(recipe),
+                f"Количество ингредиентов: {len(recipe)}",
+                f"История операций: {', '.join(recipe.history())}",
+            ]
+
         else:
             result_lines = [get_statistics(items)]
 
-        # 3. Сохраняем результат в файл и выводим в консоль
         output_text = "\n".join(result_lines) + "\n"
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(output_text)
